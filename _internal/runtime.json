@@ -1,54 +1,54 @@
 {
-  "Version": "2.1.0",
-  "ArchiveRoot": "MediaPress-v2.1.0",
-  "ArchiveSha256": "34f00c8ef6406235d6c31519bf6597de11b150d676044dcfe7cc767ab18b552e",
-  "UncompressedBytes": 870891919,
+  "Version": "2.2.0",
+  "ArchiveRoot": "MediaPress",
+  "ArchiveSha256": "6c018ef8027ae780006dc67ec157f78b7b3bbb53ad66465e4325ff00f01890c6",
+  "UncompressedBytes": 862376544,
   "Parts": [
     {
       "Name": "MediaPress.runtime.001",
       "Size": 94371840,
-      "Sha256": "098edf6b86c53f4fc81c587dc37c90b9f32fac47d0c392eebf996c78f61def39"
+      "Sha256": "f0f5b32dd4895e8e31c40564dc565690bc1da220d3808d778982230a2c772574"
     },
     {
       "Name": "MediaPress.runtime.002",
       "Size": 94371840,
-      "Sha256": "c0dae009f20f0461c875f030c02283d5d8db28ab39126c61485eab44e95228fb"
+      "Sha256": "c13f251b95d1218ff3b1ef0070e76c3c970b5435936c33f24bc7f7999e7c4b74"
     },
     {
       "Name": "MediaPress.runtime.003",
       "Size": 94371840,
-      "Sha256": "a794ab2e97c141725eb075ecb1f8676f07fc75a6831d71a6f6a042eb1cc1d70e"
+      "Sha256": "7b01ca3b7fb765ea68389d57525a29882c36167905ad68859ae1978c3f6ce872"
     },
     {
       "Name": "MediaPress.runtime.004",
-      "Size": 55156209,
-      "Sha256": "09a06beccaebbddad0f80d854d52ea1d8de610193d8dea5bb4d433136f63a0e5"
+      "Size": 48225756,
+      "Sha256": "c26456becd74a0b5f5bbf235e38347e73967bc905a39042989160262baca7d54"
     }
   ],
   "CriticalFiles": [
     {
-      "Path": "MediaPress-v2.1.0/_internal/PySide6/Qt6Core.dll",
+      "Path": "MediaPress/_internal/PySide6/Qt6Core.dll",
       "Size": 10472760
     },
     {
-      "Path": "MediaPress-v2.1.0/_internal/PySide6/Qt6WebEngineCore.dll",
+      "Path": "MediaPress/_internal/PySide6/Qt6WebEngineCore.dll",
       "Size": 203489592
     },
     {
-      "Path": "MediaPress-v2.1.0/_internal/python314.dll",
+      "Path": "MediaPress/_internal/python314.dll",
       "Size": 6753112
     },
     {
-      "Path": "MediaPress-v2.1.0/_internal/tools/ffmpeg.exe",
+      "Path": "MediaPress/_internal/tools/ffmpeg.exe",
       "Size": 105423872
     },
     {
-      "Path": "MediaPress-v2.1.0/_internal/tools/ffprobe.exe",
+      "Path": "MediaPress/_internal/tools/ffprobe.exe",
       "Size": 105221120
     },
     {
-      "Path": "MediaPress-v2.1.0/MediaPress.exe",
-      "Size": 3127256
+      "Path": "MediaPress/MediaPress.exe",
+      "Size": 3131035
     }
   ]
 }
