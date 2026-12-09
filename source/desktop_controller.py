@@ -74,6 +74,7 @@ class DesktopController(QObject):
             try:
                 from PIL import Image
                 with Image.open(path):kind='image'
+            except Image.DecompressionBombError:kind='image'
             except (OSError,ValueError):pass
         return {'id':identifier or secrets.token_urlsafe(12),'source':path,'name':path.name,'size':path.stat().st_size,
                 'kind':kind,'demo':demo,'url':self.server.register(path) if kind=='video' else '',

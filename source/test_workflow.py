@@ -71,6 +71,20 @@ VideoCoverageTests.test_variable_frame_timing_and_raw_h264=test_variable_frame_t
 
 
 class WorkflowTests(DesktopHarness):
+    def test_large_image_decoder_limit_does_not_hang_import_or_export(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)
+            for name in ['known.png','content.unknown']:Image.new('RGB',(20,20),'blue').save(root/name,format='PNG')
+            previous=Image.MAX_IMAGE_PIXELS
+            try:
+                # Exercise the real Pillow safety boundary with a small valid fixture.
+                Image.MAX_IMAGE_PIXELS=100
+                c=self.window.controller;c.add_paths([root]);self.wait(lambda:not c.importing,3)
+                self.assertEqual(len(c.items),2);self.assertTrue(all(i['kind']=='image' for i in c.items))
+                c.start();self.wait(lambda:not c.running)
+                self.assertTrue(all(i['result'] for i in c.items),[i['error'] for i in c.items])
+            finally:Image.MAX_IMAGE_PIXELS=previous
+
     def test_long_error_does_not_hide_queue_controls(self):
         items=[{'id':str(i),'name':'لقطة عربية طويلة Conference Camera.mp4','kind':'video','size':9000000,'status':'error' if i==0 else 'running','progress':40,'error':'invalid data found when processing input' if i==0 else '', 'url':''} for i in range(6)]
         snapshot=self.window.controller.snapshot();snapshot.update(items=items,selected='0',running=True,job={'running':True,'percent':20,'finished':1,'total':6,'name':items[1]['name'],'outputs':0,'failed':1,'errors':['broken'],'stopped':False})

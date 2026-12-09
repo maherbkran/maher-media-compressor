@@ -258,6 +258,9 @@ class Compressor:
         try:
             with Image.open(source):
                 return "image"
+        except Image.DecompressionBombError:
+            # Export uses the bounded FFmpeg image fallback; never disable Pillow's guard.
+            return "image"
         except (UnidentifiedImageError, OSError):
             info = self.probe(source)
             if any(s.get("codec_type") == "video" and s.get("width",0)>0 and s.get("height",0)>0 for s in info.get("streams", [])):

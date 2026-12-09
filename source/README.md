@@ -2,7 +2,7 @@
 
 **By Maher Bakran** · يعمل محلياً على Windows x64، دون رفع الملفات.
 
-**[تحميل نسخة Windows الجاهزة](https://github.com/maherbkran/maher-media-compressor/releases/download/v2.2.0/MediaPress-v2.2.0-Windows-x64.zip)**
+**[تحميل نسخة Windows الجاهزة](https://github.com/maherbkran/maher-media-compressor/releases/download/v2.2.1/MediaPress-v2.2.1-Windows-x64.zip)**
 
 فك ZIP كاملاً، ثم شغّل **MediaPress.exe**. أبقِ مجلد **_internal** بجانبه. أول تشغيل يجهّز النسخة محلياً؛ لا يحتاج Python أو إنترنت.
 

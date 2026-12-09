@@ -1,3 +1,7 @@
+# MediaPress 2.2.1 — second review
+
+After the initial code publication, an additional decoder-boundary case reproduced an import hang for recognized images exceeding Pillow's pixel-safety limit. The importer and classifier now recognize that condition and use the existing bounded FFmpeg export fallback, without disabling Pillow's guard. A real decoder-limit regression test verifies both normal and unknown image extensions through import and actual JPEG export.
+
 # MediaPress 2.2.0
 
 - Queue promoted to the main workspace: 427px instead of 63px at 1366×768 with the same representative data; 315px instead of 50px at 960×650. Full-window expansion is available. Running/error states may use additional space.

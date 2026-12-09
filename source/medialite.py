@@ -86,6 +86,8 @@ class ImportWorker(QThread):
                         try:
                             with Image.open(path):
                                 pass
+                        except Image.DecompressionBombError:
+                            pass  # Recognized image; export has a bounded native decoder fallback.
                         except (OSError, ValueError):
                             try:
                                 info = Compressor(self.cancel).probe(path, timeout=10)
