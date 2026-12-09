@@ -1,28 +1,28 @@
 {
-  "Version": "2.2.0",
+  "Version": "2.2.1",
   "ArchiveRoot": "MediaPress",
-  "ArchiveSha256": "6c018ef8027ae780006dc67ec157f78b7b3bbb53ad66465e4325ff00f01890c6",
-  "UncompressedBytes": 862376544,
+  "ArchiveSha256": "30f36c8845457e5a8536402250e9bcb0c55f2b4aa9177689d93a9004451efadf",
+  "UncompressedBytes": 862376669,
   "Parts": [
     {
       "Name": "MediaPress.runtime.001",
       "Size": 94371840,
-      "Sha256": "f0f5b32dd4895e8e31c40564dc565690bc1da220d3808d778982230a2c772574"
+      "Sha256": "5e02d67c5a169f7ddbc36abddc53e875d29651b0e77e9ba4204dd1331f7618be"
     },
     {
       "Name": "MediaPress.runtime.002",
       "Size": 94371840,
-      "Sha256": "c13f251b95d1218ff3b1ef0070e76c3c970b5435936c33f24bc7f7999e7c4b74"
+      "Sha256": "17feb856efc4d49d2ee140d6c000a5319a3ac470b81e41b2a06df4608878fd0b"
     },
     {
       "Name": "MediaPress.runtime.003",
       "Size": 94371840,
-      "Sha256": "7b01ca3b7fb765ea68389d57525a29882c36167905ad68859ae1978c3f6ce872"
+      "Sha256": "197918ebc8dfcb55f3de8d6286afb93284d1e5e3c59b42a5ca9ddabfb3f16aa6"
     },
     {
       "Name": "MediaPress.runtime.004",
-      "Size": 48225756,
-      "Sha256": "c26456becd74a0b5f5bbf235e38347e73967bc905a39042989160262baca7d54"
+      "Size": 48226109,
+      "Sha256": "52378c93a735b956ee6af7962e123907842972841ab0fcb4c1713318d2a2f769"
     }
   ],
   "CriticalFiles": [
@@ -48,7 +48,7 @@
     },
     {
       "Path": "MediaPress/MediaPress.exe",
-      "Size": 3131035
+      "Size": 3131160
     }
   ]
 }
