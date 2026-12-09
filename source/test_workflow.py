@@ -71,6 +71,16 @@ VideoCoverageTests.test_variable_frame_timing_and_raw_h264=test_variable_frame_t
 
 
 class WorkflowTests(DesktopHarness):
+    def test_long_error_does_not_hide_queue_controls(self):
+        items=[{'id':str(i),'name':'لقطة عربية طويلة Conference Camera.mp4','kind':'video','size':9000000,'status':'error' if i==0 else 'running','progress':40,'error':'invalid data found when processing input' if i==0 else '', 'url':''} for i in range(6)]
+        snapshot=self.window.controller.snapshot();snapshot.update(items=items,selected='0',running=True,job={'running':True,'percent':20,'finished':1,'total':6,'name':items[1]['name'],'outputs':0,'failed':1,'errors':['broken'],'stopped':False})
+        self.js('applyState('+json.dumps(snapshot)+')');self.window.resize(960,650)
+        self.wait(lambda:self.js('$("fileList").clientHeight')>=216)
+        self.assertGreaterEqual(self.js('$("fileDetails").clientHeight'),24)
+        self.assertTrue(self.js('$("queueRunControls").getBoundingClientRect().bottom<=document.querySelector(".queue").getBoundingClientRect().bottom'))
+        self.js('$("fileDetails").firstElementChild.open=true')
+        self.assertTrue(self.js('$("queueRunControls").getBoundingClientRect().bottom<=document.querySelector(".queue").getBoundingClientRect().bottom'))
+
     def test_empty_start_and_large_followable_queue_at_small_window(self):
         self.assertTrue(self.js('$("startBtn").disabled'))
         self.assertTrue(self.js('displayItem()===null'))

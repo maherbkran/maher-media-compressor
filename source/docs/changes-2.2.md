@@ -1,6 +1,6 @@
 # MediaPress 2.2.0
 
-- Queue promoted to the main workspace: 390px instead of 63px at 1366×768 with the same representative data; 278px instead of 50px at 960×650. Full-window expansion is available. Running/error states may use additional space.
+- Queue promoted to the main workspace: 427px instead of 63px at 1366×768 with the same representative data; 315px instead of 50px at 960×650. Full-window expansion is available. Running/error states may use additional space.
 - Per-file progress, running-row following, readable statuses, visible errors, optional technical details and per-result open/file-folder actions. The list remains selectable while encoding.
 - Progress and outcome counters stay inline. Games only open on request. Empty queues cannot export a hidden demo.
 - Start skips existing matching outputs; retry targets failed/skipped/cancelled items and keeps previous successful results. Changes are scoped by image/video settings.
