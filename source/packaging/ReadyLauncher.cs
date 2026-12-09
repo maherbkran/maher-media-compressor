@@ -19,7 +19,7 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("MediaPress offline portable launcher — By Maher Bakran")]
 [assembly: AssemblyCompany("Maher Bakran")]
 [assembly: AssemblyProduct("MediaPress")]
-[assembly: AssemblyVersion("2.1.0.0")]
+[assembly: AssemblyVersion("2.2.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 
 [DataContract] public sealed class PackagePart {

@@ -49,7 +49,10 @@ def main():
         critical_suffixes = ('/MediaPress.exe', '/python314.dll', '/Qt6Core.dll', '/Qt6WebEngineCore.dll', '/ffmpeg.exe', '/ffprobe.exe')
         critical = [{'Path': f.filename, 'Size': f.file_size} for f in files if f.filename.endswith(critical_suffixes)]
         assert len(critical) >= 5, critical
-    manifest = {'Version': '2.1.0', 'ArchiveRoot': root, 'ArchiveSha256': archive_hash.hexdigest(),
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from branding import VERSION
+    manifest = {'Version': VERSION, 'ArchiveRoot': root, 'ArchiveSha256': archive_hash.hexdigest(),
                 'UncompressedBytes': sum(f.file_size for f in files), 'Parts': parts, 'CriticalFiles': critical}
     raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode('utf-8')
     (package / 'runtime.json').write_bytes(raw)
@@ -57,7 +60,7 @@ def main():
     launcher = args.build_dir / 'ReadyLauncher.cs'
     launcher.write_text((Path(__file__).parent / 'ReadyLauncher.cs').read_text(encoding='utf-8').replace('@@MANIFEST_SHA@@', digest), encoding='utf-8')
     app_manifest = args.build_dir / 'launcher.manifest'
-    app_manifest.write_text('''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    app_manifest.write_text(('''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
   <assemblyIdentity version="2.1.0.0" processorArchitecture="amd64" name="MediaPress.Ready" type="win32"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges><requestedExecutionLevel level="asInvoker" uiAccess="false"/></requestedPrivileges></security></trustInfo>
@@ -66,7 +69,7 @@ def main():
     <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
   </windowsSettings></application>
 </assembly>
-''', encoding='utf-8')
+''').replace('2.1.0.0', VERSION + '.0'), encoding='utf-8')
     compiler = Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'
     subprocess.run([str(compiler), '/nologo', '/target:winexe', '/platform:x64', '/optimize+',
                     '/out:' + str(out / 'MediaPress.exe'), '/win32icon:' + str(args.icon.resolve()),

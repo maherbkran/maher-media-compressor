@@ -29,8 +29,9 @@ def run_desktop_smoke(window,app,folder):
     assert window.controller.auto_output
     assert window.controller.settings.video_max_mb==0
     js('$("startBtn").click()')
-    wait(lambda:js('$("runDialog").open') is True)
-    js('chooseGame("memory");flipCard(0);closeDialog("runDialog")')
+    wait(lambda:js('Boolean(job)') is True)
+    assert not js('$("runDialog").open')
+    js('openJob();chooseGame("memory");flipCard(0);closeDialog("runDialog")')
     assert not window.controller.worker.cancel.is_set()
     js('openJob()');assert js('memory.open.length')==1
     wait(lambda:not window.controller.running,50)
@@ -51,6 +52,8 @@ def run_desktop_smoke(window,app,folder):
         assert js('getComputedStyle(document.body).color')==('rgb(20, 47, 52)' if theme=='light' else 'rgb(237, 245, 242)')
         themes.append(theme)
     assert not window.page.errors,window.page.errors
+    assert js('$("fileList").clientHeight') >= 216
+    assert js('$("fileList").querySelectorAll("progress").length') == 5
     report_path=folder/'report.json';report=json.loads(report_path.read_text(encoding='utf-8'))
     report['desktop']={'ok':True,'font':'IBM Plex Sans Arabic','themes':themes,'native_video_frames':window.movie.frames,
                        'batch_outputs':len(window.controller.results),'games_reopen_preserves_state':True,

@@ -33,13 +33,21 @@ class DesktopController(QObject):
     message=Signal(str)
     closeReady=Signal()
 
-    def __init__(self,window,server):
+    def __init__(self,window,server,preferences=None):
         super().__init__(window)
         self.window=window;self.server=server
         self.items=[];self.by_id={};self.selected=None;self.results={};self.worker=None;self.scan=None
         self.running=False;self.importing=False;self.close_after=False;self.pending=[]
         self.settings=ExportSettings();self.auto_output=True;self.custom_output=None;self.last_output=None
-        self.preferences=QSettings('MaherBakran','MediaPress')
+        self.preferences=preferences if preferences is not None else QSettings('MaherBakran','MediaPress')
+        try:
+            self.settings=self.parse_settings(json.loads(self.preferences.value('exportSettings','{}')))
+        except (ValueError,TypeError,KeyError):
+            self.settings=ExportSettings()
+        saved_output=self.preferences.value('outputFolder','')
+        if saved_output:self.custom_output=Path(saved_output)
+        self.auto_output=self.preferences.value('autoOutput',True,type=bool)
+        if not self.auto_output and self.custom_output is None:self.auto_output=True
         self.theme=self.preferences.value('theme','light')
         if self.theme not in ('light','dark'):self.theme='light'
         self.effects=self.preferences.value('effects',not conservative_effects(),type=bool)
@@ -61,10 +69,15 @@ class DesktopController(QObject):
 
     def _new_item(self,path,identifier=None,demo=False):
         path=Path(path).resolve()
-        kind='image' if path.suffix.lower() in IMAGE_EXTS else 'video'
+        kind='video'
+        if path.suffix.lower() in IMAGE_EXTS or path.suffix.lower() not in SUPPORTED:
+            try:
+                from PIL import Image
+                with Image.open(path):kind='image'
+            except (OSError,ValueError):pass
         return {'id':identifier or secrets.token_urlsafe(12),'source':path,'name':path.name,'size':path.stat().st_size,
                 'kind':kind,'demo':demo,'url':self.server.register(path) if kind=='video' else '',
-                'status':'idle','error':'','result':None,'preview':None,'poster':''}
+                'status':'idle','progress':0,'error':'','message':'','result':None,'preview':None,'poster':''}
 
     def snapshot(self):
         parents={str(item['source'].parent) for item in self.items}
@@ -107,7 +120,10 @@ class DesktopController(QObject):
             if action in ('pickFiles','pickFolder'):
                 self.pick(action=='pickFolder');return
             if action=='settings':
-                self.settings=self.parse_settings(request['settings']);return
+                self.settings=self.parse_settings(request['settings']);self.save_preferences();return
+            if action=='retry':
+                self.settings=self.parse_settings(request['settings']);self.save_preferences()
+                self.start(request.get('kind','image'),retry=True,identifier=request.get('id'));return
             if action=='preview':
                 self.preview(request);return
             if action=='remove':
@@ -125,14 +141,26 @@ class DesktopController(QObject):
                 elif request.get('choose') is True:
                     folder=QFileDialog.getExistingDirectory(self.window,'مكان حفظ النتائج',str(self.custom_output or ''))
                     if folder:self.custom_output=Path(folder).resolve();self.auto_output=False
-                self.emit_event('state',state=self.snapshot());return
+                self.save_preferences();self.emit_event('state',state=self.snapshot());return
             if action=='start':
-                self.settings=self.parse_settings(request['settings']);self.start(request.get('kind','image'));return
+                self.settings=self.parse_settings(request['settings']);self.save_preferences();self.start(request.get('kind','image'));return
         except (ValueError,TypeError,KeyError,OSError) as error:
             self.emit_event('notice',text=str(error))
 
     def parse_settings(self,values):
         settings=ExportSettings(**values);settings.validate();return settings
+
+    def save_preferences(self):
+        self.preferences.setValue('exportSettings',json.dumps(asdict(self.settings)))
+        self.preferences.setValue('autoOutput',self.auto_output)
+        self.preferences.setValue('outputFolder',str(self.custom_output or ''))
+        self.preferences.sync()
+
+    def result_matches(self,item):
+        result=item.get('result')
+        if not result or not Path(result['path']).is_file():return False
+        current=asdict(self.settings);prefix=item['kind']+'_'
+        return all(value==result.get('settings',{}).get(key) for key,value in current.items() if key.startswith(prefix))
 
     def pick(self,folder=False):
         if self.running or self.importing:return
@@ -160,13 +188,12 @@ class DesktopController(QObject):
         known={str(i['source']).casefold() for i in self.items}
         added=[];batch,self.pending=self.pending[:75],self.pending[75:]
         for path in batch:
-            if len(self.items)>=5000:break
             if str(path.resolve()).casefold() in known:continue
             try:item=self._new_item(path)
             except OSError:self.import_ignored+=1;continue
             self.items.append(item);self.by_id[item['id']]=item;known.add(str(item['source']).casefold());added.append(self.public_item(item))
         self.emit_event('added',items=added)
-        if self.pending and len(self.items)<5000 and not self.scan.cancel.is_set():QTimer.singleShot(0,self._import_chunk)
+        if self.pending and not self.scan.cancel.is_set():QTimer.singleShot(0,self._import_chunk)
         else:
             self.scan.wait();self.importing=False
             if self.selected is None and self.items:self.selected=self.items[0]['id']
@@ -233,23 +260,27 @@ class DesktopController(QObject):
         else:item['previewError']=True
         self.emit_event('item',item=self.public_item(item))
 
-    def start(self,kind='image'):
+    def start(self,kind='image',retry=False,identifier=None):
+        if self.running or self.importing:return
         self.cancel_preview()
-        self.batch=self.items.copy()
+        if retry:
+            self.batch=[i for i in self.items if i['status'] in ('error','skipped','cancelled') and (not identifier or i['id']==identifier)]
+        else:
+            self.batch=[i for i in self.items if not self.result_matches(i)]
         destination=None if self.auto_output else self.custom_output
         if not self.batch:
-            item=self.demos.get(kind,self.demos['image']);self.batch=[item]
-            destination=destination or Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation))/'MediaPress'/'Examples'
+            self.emit_event('notice',text='أضف ملفات أولاً.' if not self.items else 'كل النتائج جاهزة بهذه الإعدادات.');return
         try:
-            destinations={destination} if destination is not None else {i['source'].parent for i in self.batch}
+            # Shared destination failures need a new choice; per-file failures stay isolated.
+            destinations={destination} if destination is not None else set()
             for folder in destinations:
                 folder.mkdir(parents=True,exist_ok=True)
                 with tempfile.TemporaryFile(dir=folder):pass
         except OSError as error:
             self.emit_event('notice',text='مجلد الحفظ غير متاح. اختر مجلداً آخر من «الحفظ».');return
-        self.results={};self.running=True
-        for item in self.batch:item.update(status='idle',error='',result=None)
-        self.job={'running':True,'percent':0,'finished':0,'total':len(self.batch),'name':'','errors':[],'outputs':0,'stopped':False}
+        self.running=True;self.last_progress=0.;self.file_fraction=0.
+        for item in self.batch:item.update(status='idle',error='',progress=0)
+        self.job={'running':True,'percent':0,'finished':0,'total':len(self.batch),'name':'','currentId':None,'errors':[],'outputs':0,'failed':0,'skipped':0,'stopped':False}
         self.emit_event('state',state=self.snapshot());self.emit_event('started')
         self.worker=BatchWorker([i['source'] for i in self.batch],destination,'instagram',self.settings)
         self.worker.started_file.connect(self._started)
@@ -259,31 +290,39 @@ class DesktopController(QObject):
         self.worker.start()
 
     def _started(self,row,name):
-        self.batch[row]['status']='running';self.job['name']=name
+        self.file_fraction=0.;self.last_progress=0.
+        self.batch[row]['status']='running';self.job['name']=name;self.job['currentId']=self.batch[row]['id']
         self.emit_event('item',item=self.public_item(self.batch[row]));self.emit_event('progress',job=self.job)
 
     def _progress(self,row,fraction):
         now=time.monotonic()
         if now-self.last_progress<.08 and fraction<1:return
-        self.last_progress=now;self.job['percent']=min(99.9,100*(row+fraction)/len(self.batch))
-        self.emit_event('progress',job=self.job)
+        self.last_progress=now;self.file_fraction=max(self.file_fraction,min(1.,max(0.,fraction)))
+        item=self.batch[row];item['progress']=round(self.file_fraction*100,1)
+        self.job['percent']=min(99.9,100*(row+self.file_fraction)/len(self.batch))
+        self.emit_event('progress',job=self.job,id=item['id'],percent=item['progress'])
 
     def _result(self,row,result):
         item=self.batch[row];self.results[item['id']]=result
         item['status']=result.status;item['error']=result.message if result.status in ('error','skipped','cancelled') else ''
+        item['message']=result.message
         if result.output:
+            item['progress']=100
             self.last_output=Path(result.output).parent
             item.pop('resultThumb',None)
             item['result']={'size':result.after,'url':self.server.register(result.output) if item['kind']=='video' else '','path':result.output,'key':'export','settings':asdict(self.settings),'status':result.status}
             if item['kind']=='image':self.request_thumbnail(item,output=True)
             self.job['outputs']+=1
-        elif result.status in ('error','skipped'):self.job['errors'].append(item['name']+' — '+result.message)
+        elif result.status in ('error','skipped'):
+            self.job['errors'].append(item['name']+' — '+result.message)
+            self.job['failed' if result.status=='error' else 'skipped']+=1
         self.job['finished']=row+1;self.job['percent']=min(99.9,100*(row+1)/len(self.batch))
         self.emit_event('item',item=self.public_item(item));self.emit_event('progress',job=self.job)
 
     def _finished(self):
         self.running=False;stopped=self.worker.cancel.is_set()
         self.job['running']=False;self.job['stopped']=stopped
+        self.job['currentId']=None
         if not stopped:self.job['percent']=100
         for item in self.batch:
             if item['status'] in ('running','idle') and stopped:item['status']='cancelled'
@@ -323,6 +362,7 @@ class DesktopController(QObject):
         except OSError:self.emit_event('notice',text='تعذّر حفظ التقرير. اختر مجلداً آخر.')
 
     def shutdown(self):
+        self.save_preferences()
         self.disposed=True;self.cancel_preview()
         for task in self.tasks.values():
             if hasattr(task,'cancelled'):task.cancelled.set()

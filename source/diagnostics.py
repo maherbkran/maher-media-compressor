@@ -55,10 +55,10 @@ def run_smoke_test(folder: Path) -> int:
         info = engine.probe(Path(result.output))
         assert len(info["streams"]) == 2
         assert (info["streams"][0]["width"], info["streams"][0]["height"]) == (320, 240)
-        assert info["streams"][0]["avg_frame_rate"] == "30/1"
+        assert info["streams"][0]["avg_frame_rate"] == "24/1"
         assert info["streams"][1]["codec_name"] == "aac"
         assert result.after <= 10_000_000
-        report["checks"].append({"name": "Instagram MP4 / 10 MB ceiling / 30fps / AAC", **result.as_dict()})
+        report["checks"].append({"name": "MP4 / original 24fps / AAC", **result.as_dict()})
         report["ok"] = True
     except Exception:
         report["error"] = traceback.format_exc()

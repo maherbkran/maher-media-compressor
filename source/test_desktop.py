@@ -5,20 +5,23 @@ os.environ['QTWEBENGINE_CHROMIUM_FLAGS']='--disable-gpu'
 import json,tempfile,time,unittest,hashlib
 from pathlib import Path
 from PIL import Image
-from PySide6.QtCore import QEventLoop,QTimer,Qt,QMimeData,QUrl,QPointF
+from PySide6.QtCore import QEventLoop,QTimer,Qt,QMimeData,QUrl,QPointF,QSettings
 from PySide6.QtGui import QDragEnterEvent,QDropEvent
 from PySide6.QtTest import QTest
 from desktop_window import DesktopWindow,QApplication
 from engine import resource_dir
 
-class ApprovedDesktopTests(unittest.TestCase):
+class DesktopHarness(unittest.TestCase):
     @classmethod
     def setUpClass(cls):cls.app=QApplication.instance() or QApplication([])
     def setUp(self):
-        self.window=DesktopWindow();self.window.resize(1366,768);self.window.movie.audio.setMuted(True);self.window.show()
+        self.preference_dir=tempfile.TemporaryDirectory()
+        self.preferences=QSettings(str(Path(self.preference_dir.name)/'settings.ini'),QSettings.Format.IniFormat)
+        self.window=DesktopWindow(preferences=self.preferences);self.window.resize(1366,768);self.window.movie.audio.setMuted(True);self.window.show()
         self.wait(lambda:self.js('Boolean(window.nativeReady)') is True)
     def tearDown(self):
         self.window.force_close=True;self.window.close();self.app.processEvents()
+        self.preference_dir.cleanup()
     def js(self,code,timeout=5000):
         values=[];loop=QEventLoop()
         self.window.page.runJavaScript(code,lambda value:(values.append(value),loop.quit()))
@@ -32,6 +35,7 @@ class ApprovedDesktopTests(unittest.TestCase):
             QTest.qWait(20)
         self.fail('Timed out waiting for desktop state')
 
+class ApprovedDesktopTests(DesktopHarness):
     def test_reference_css_and_fonts_are_retained_and_both_themes_render(self):
         root=resource_dir()/'assets/ui'
         receipt=json.loads((root/'reference.json').read_text())
@@ -61,8 +65,9 @@ class ApprovedDesktopTests(unittest.TestCase):
             self.js('selectItem(queue[1])')
             self.wait(lambda:bool(self.window.controller.items[1]['url']))
             self.js('$("startBtn").click()')
-            self.wait(lambda:self.js('$("runDialog").open') is True)
-            self.js('chooseGame("memory");flipCard(0);closeDialog("runDialog")')
+            self.wait(lambda:self.js('Boolean(job)') is True)
+            self.assertFalse(self.js('$("runDialog").open'))
+            self.js('openJob();chooseGame("memory");flipCard(0);closeDialog("runDialog")')
             self.assertFalse(self.window.controller.worker.cancel.is_set())
             self.js('openJob()')
             self.assertEqual(self.js('memory.open.length'),1)
@@ -89,7 +94,7 @@ class ApprovedDesktopTests(unittest.TestCase):
         self.wait(lambda:self.window.controller.settings.image_max_mb==5)
 
     def test_native_video_playback_seek_and_modal_hiding(self):
-        self.js('chooseKind("video")')
+        self.js('selectItem(demos.video)')
         self.wait(lambda:self.window.movie.path is not None)
         self.js('$("nativePlay").click()')
         self.wait(lambda:self.window.movie.frames>0,15)

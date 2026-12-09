@@ -51,10 +51,13 @@ class ExportSettings:
     image_max_height: int = 1920
     video_quality: int = 80
     video_max_mb: float = 0.0
-    video_max_width: int = 1920
-    video_max_height: int = 1920
+    video_max_width: int = 16384
+    video_max_height: int = 16384
+    video_profile: str = "source"
 
     def validate(self):
+        if self.video_profile not in {"source", "compact"}:
+            raise ValueError("اختر الحفاظ على الفيديو أو ضغطاً أصغر.")
         for quality in (self.image_quality, self.video_quality):
             if not isinstance(quality, int) or not 1 <= quality <= 100:
                 raise ValueError("الجودة يجب أن تكون بين 1 و100%.")
@@ -98,6 +101,7 @@ class Compressor:
         self.progress = progress or (lambda fraction: None)
         self.settings = settings or ExportSettings(video_max_mb=target_mb)
         self.target_mb = self.settings.video_max_mb
+        self.export_notes = []
 
     def check_cancel(self):
         if self.cancel.is_set():
@@ -147,7 +151,7 @@ class Compressor:
             raise RuntimeError(output[-1800:].strip() or "تعذّرت معالجة الملف.")
         return output
 
-    def probe(self, source: Path) -> dict:
+    def probe(self, source: Path, timeout: float | None = None) -> dict:
         # stdout is JSON: preserve the full document rather than the bounded log tail.
         self.check_cancel()
         with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
@@ -155,9 +159,12 @@ class Compressor:
                     "-show_format", "-show_streams", "-show_chapters", "-of", "json", str(source)]
             proc = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=output,
                                     stderr=errors, creationflags=CREATE_FLAGS)
+            started = time.monotonic()
             try:
                 while proc.poll() is None:
                     self.check_cancel()
+                    if timeout and time.monotonic() - started > timeout:
+                        raise RuntimeError("انتهت مهلة التعرف على الملف.")
                     self.cancel.wait(0.08)
                 if proc.returncode:
                     errors.seek(0)
@@ -171,6 +178,7 @@ class Compressor:
                     proc.wait()
 
     def compress(self, source: Path, destination: Path, mode: str = "lossless") -> Result:
+        self.export_notes = []
         start = time.monotonic()
         source = Path(source).resolve()
         destination = Path(destination).resolve()
@@ -245,8 +253,6 @@ class Compressor:
                 temporary.unlink(missing_ok=True)
 
     def media_kind(self, source: Path) -> str:
-        if source.suffix.lower() in IMAGE_EXTS:
-            return "image"
         if source.suffix.lower() in VIDEO_EXTS:
             return "video"
         try:
@@ -254,9 +260,9 @@ class Compressor:
                 return "image"
         except (UnidentifiedImageError, OSError):
             info = self.probe(source)
-            if any(s.get("codec_type") == "video" for s in info.get("streams", [])):
+            if any(s.get("codec_type") == "video" and s.get("width",0)>0 and s.get("height",0)>0 for s in info.get("streams", [])):
                 return "video"
-            raise SkipFile("الملف لا يحتوي صورة أو فيديو قابلاً للقراءة.")
+            raise RuntimeError("الملف لا يحتوي صورة أو فيديو قابلاً للقراءة.")
 
     def result_message(self, mode: str, source: Path, kind: str) -> str:
         if mode != "instagram":
@@ -264,7 +270,9 @@ class Compressor:
         is_video = kind == "video"
         maximum = self.settings.video_max_mb if is_video else self.settings.image_max_mb
         limit = f" ضمن حد {maximum:g} MB" if maximum else " بدون حد حجم"
-        return "تم التصدير بإعداداتك" + limit + (". يتضمن مسار الصورة والصوت الأساسيين." if is_video else ".")
+        if is_video:
+            return "تم التحويل إلى MP4. " + " ".join(self.export_notes)
+        return "تم التصدير بإعداداتك" + limit + "."
 
     def image_suffix(self, source: Path, mode: str) -> str:
         ext = source.suffix.lower()
@@ -562,16 +570,16 @@ class Compressor:
         if not math.isfinite(duration) or duration <= 0:
             duration = 0
         has_audio = any(s.get("codec_type") == "audio" for s in streams)
+        audio_count = sum(s.get("codec_type") == "audio" for s in streams)
         target_bytes = int(settings.video_max_mb * 1_000_000) if settings.video_max_mb else 0
         audio_bitrate = 96000 if target_bytes and target_bytes <= 5_000_000 else 128000
         video_bitrate = 0
         if target_bytes:
-            if not duration:
-                raise SkipFile("مدة الفيديو غير متاحة. اختر بدون حد حجم لتحويله.")
-            video_bitrate = int(target_bytes * 8 * 0.92 / duration - (audio_bitrate if has_audio else 0))
+            video_bitrate = int(target_bytes * 8 * 0.92 / duration - audio_bitrate * audio_count) if duration else 0
             video_bitrate = min(video_bitrate, 50_000_000)
             if video_bitrate < 100_000:
-                raise SkipFile("المقطع طويل جداً لهذا الحجم. ارفع الحد أو اختر بدون حد.")
+                self.export_notes.append("تعذّر تحقيق الحجم المستهدف؛ حُفظ MP4 بدون حد حجم.")
+                target_bytes = 0
         width, height = video.get("width", 0), video.get("height", 0)
         rotation = next((s.get("rotation", 0) for s in video.get("side_data_list", []) if "rotation" in s), video.get("tags", {}).get("rotate", 0))
         try:
@@ -592,11 +600,14 @@ class Compressor:
         filters = []
         is_hdr = video.get("color_transfer") in {"smpte2084", "arib-std-b67"}
         if is_hdr:
+            self.export_notes.append("حُوّل HDR إلى SDR للتوافق.")
             filters += ["zscale=t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709",
                         "tonemap=tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv"]
         filters += ["scale=trunc(iw*sar/2)*2:ih", "setsar=1",
-                    f"scale=w='min(iw,{bound_w})':h='min(ih,{bound_h})':force_original_aspect_ratio=decrease:force_divisible_by=2",
-                    "fps=30", "format=yuv420p"]
+                    f"scale=w='min(iw,{bound_w})':h='min(ih,{bound_h})':force_original_aspect_ratio=decrease:force_divisible_by=2:out_range=tv",
+                    "format=yuv420p"]
+        if settings.video_profile == "compact":
+            filters.insert(-1, "fps=30")
         if video.get("field_order") not in {None, "unknown", "progressive"}:
             filters.insert(0, "yadif=mode=send_frame:parity=auto:deint=all")
         crf = round(36 - settings.video_quality * 0.20)
@@ -607,15 +618,21 @@ class Compressor:
                       "-protocol_whitelist", "file,pipe", "-i", str(source),
                       "-map", f"0:{video['index']}", "-vf", ",".join(filters),
                       "-c:v", "libx264", "-preset", "medium", "-profile:v", "high",
-                      "-pix_fmt", "yuv420p", "-threads:v", "4", "-g", "60",
-                      "-map_metadata", "-1", "-map_chapters", "-1", "-sn", "-dn"]
+                      "-pix_fmt", "yuv420p", "-color_range", "tv", "-threads:v", "4", "-g", "60",
+                      "-map_metadata", "0", "-map_chapters", "0", "-dn"]
+            if settings.video_profile == "source":
+                common += ["-fps_mode:v", "passthrough"]
             if is_hdr:
                 common += ["-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
                            "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709"]
 
             def output_args():
-                args = (["-map", "0:a:0", "-c:a", "aac", "-b:a", str(audio_bitrate), "-ac", "2", "-ar", "48000"]
+                args = (["-map", "0:a?", "-c:a", "aac", "-b:a", str(audio_bitrate), "-ar", "48000"]
                         if has_audio else ["-an"])
+                text_codecs = {"subrip", "ass", "ssa", "mov_text", "webvtt", "text", "microdvd"}
+                for stream in streams:
+                    if stream.get("codec_type") == "subtitle" and stream.get("codec_name") in text_codecs:
+                        args += ["-map", f"0:{stream['index']}", "-c:s", "mov_text"]
                 return args + ["-movflags", "+faststart", "-metadata:s:v:0", "rotate=0",
                                "-progress", "pipe:1", "-nostats", str(temporary)]
 
@@ -636,9 +653,7 @@ class Compressor:
                             break
                         video_bitrate = int(video_bitrate * target_bytes / actual * 0.86)
                         if video_bitrate < 80_000:
-                            raise SkipFile("تعذّر الوصول للحجم المطلوب. ارفع الحد أو اختر بدون حد.")
-                    else:
-                        raise RuntimeError("لم يتحقق حد الحجم؛ لم يتم حفظ نسخة فوق الحد.")
+                            break
             finally:
                 self.progress = progress
         result = self.probe(temporary)
@@ -648,9 +663,11 @@ class Compressor:
         if output_video["width"] > settings.video_max_width or output_video["height"] > settings.video_max_height:
             raise RuntimeError("تجاوزت أبعاد الناتج الحدود المختارة؛ لم يتم حفظه.")
         if target_bytes and temporary.stat().st_size > target_bytes:
-            raise RuntimeError("تجاوز الناتج حد الحجم؛ لم يتم حفظه.")
+            self.export_notes.append("الحجم الناتج أكبر من المستهدف؛ حُفظ التحويل بدلاً من فقد النتيجة.")
+        if any(s.get("codec_type") == "subtitle" and s.get("codec_name") not in {"subrip", "ass", "ssa", "mov_text", "webvtt", "text", "microdvd"} for s in streams):
+            self.export_notes.append("الترجمة المصوّرة لا يدعمها MP4؛ بقيت في الأصل.")
         after_duration = float(result.get("format", {}).get("duration", 0))
         if duration and abs(after_duration - duration) > max(0.5, duration * 0.01):
             raise RuntimeError("اختلفت مدة الناتج؛ لم يتم حفظه.")
-        if has_audio and not any(s.get("codec_type") == "audio" for s in result["streams"]):
-            raise RuntimeError("لم يتم العثور على الصوت في النسخة الناتجة.")
+        if audio_count != sum(s.get("codec_type") == "audio" for s in result["streams"]):
+            raise RuntimeError("لم تُحفظ جميع مسارات الصوت في النسخة الناتجة.")

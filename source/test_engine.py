@@ -185,7 +185,7 @@ class CompressionTests(unittest.TestCase):
         source = self.root / "IG export.mp4"
         source.write_bytes(self.video.read_bytes() + (12_000_000 + 8).to_bytes(4, "big") + b"free" + bytes(12_000_000))
         original_hash = hashlib.sha256(source.read_bytes()).hexdigest()
-        engine = Compressor(target_mb=5)
+        engine = Compressor(settings=ExportSettings(video_max_mb=5, video_profile='compact'))
         result = engine.compress(source, self.out, "instagram")
         self.assertEqual(result.status, "compressed", result.message)
         self.assertLessEqual(result.after, 5_000_000)
@@ -281,10 +281,12 @@ class CompressionTests(unittest.TestCase):
         video = engine.probe(Path(result.output))["streams"][0]
         self.assertEqual((video["width"], video["height"]), (160, 120))
 
-    def test_custom_video_tiny_ceiling_is_skipped_without_partial_output(self):
+    def test_custom_video_tiny_target_still_converts_with_notice(self):
         settings = ExportSettings(video_max_mb=0.01)
         result = Compressor(settings=settings).compress(self.video, self.out, "instagram")
-        self.assertEqual(result.status, "skipped", result.message)
+        self.assertIn(result.status, {"compressed", "converted"}, result.message)
+        self.assertTrue(Path(result.output).is_file())
+        self.assertIn('بدون حد', result.message)
         self.assertFalse(list(self.out.glob(".medialite-*")))
 
     def test_conversion_saved_even_when_source_is_smaller(self):

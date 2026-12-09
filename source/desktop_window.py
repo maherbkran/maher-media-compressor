@@ -61,12 +61,12 @@ class DesktopView(QWebEngineView):
 
 class DesktopWindow(QMainWindow):
     loaded=Signal(bool)
-    def __init__(self):
+    def __init__(self,preferences=None):
         super().__init__();self.setWindowTitle('MediaPress');self.setWindowIcon(QIcon(str(resource_dir()/'app.ico')))
         self.setMinimumSize(960,650);self.resize(1240,760);self.force_close=False;self.cleaned=False
         self.server=MediaServer(resource_dir()/'assets/ui')
         self.view=DesktopView(self);self.setCentralWidget(self.view)
-        self.controller=DesktopController(self,self.server);self.view.controller=self.controller
+        self.controller=DesktopController(self,self.server,preferences=preferences);self.view.controller=self.controller
         self.movie=NativeMovie(self,self.controller)
         self.controller.message.connect(self.push)
         self.profile=QWebEngineProfile(self.view);self.profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)

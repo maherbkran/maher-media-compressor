@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 import sys
 import threading
+from PIL import Image
 
 from PySide6.QtCore import Qt, QThread, Signal, QUrl, QTimer
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPixmap, QKeySequence, QShortcut
@@ -75,14 +76,27 @@ class ImportWorker(QThread):
                 for path in (source.rglob('*') if folder else [source]):
                     if self.cancel.is_set():
                         return
-                    if len(paths) >= 5000:
-                        break
-                    if not path.is_file() or (folder and path.suffix.lower() not in SUPPORTED):
+                    if not path.is_file():
                         continue
                     if folder and (path.name.startswith('.medialite-') or
                                    re.search(r'_compressed(?:_\d+)?$', path.stem, re.IGNORECASE) or
                                    any(part.casefold() == 'medialite-compressed' for part in path.relative_to(source).parts[:-1])):
                         continue
+                    if folder and path.suffix.lower() not in SUPPORTED:
+                        try:
+                            with Image.open(path):
+                                pass
+                        except (OSError, ValueError):
+                            try:
+                                info = Compressor(self.cancel).probe(path, timeout=10)
+                                if not any(s.get('codec_type') == 'video' for s in info.get('streams', [])):
+                                    ignored += 1
+                                    continue
+                            except Exception:
+                                if self.cancel.is_set():
+                                    return
+                                ignored += 1
+                                continue
                     paths.append(path)
             except OSError:
                 ignored += 1

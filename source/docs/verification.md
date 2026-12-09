@@ -1,3 +1,19 @@
+# MediaPress 2.2 verification
+
+## Current release
+
+The product is one offline Windows desktop workspace, with add-files/folder, export settings, destination, preview/zoom, errors, report, optional games, help/about, close/cancel and light/dark overlays. Source entry is launcher.py → desktop_window.py. The earlier widgets shell is compatibility scaffolding only.
+
+See [2.2 changes](changes-2.2.md) and test_workflow.py for the queue, retry, import, persistence and MP4 regressions. Fresh Qt WebEngine captures cover 1366×768, 1100×720 and 960×650, Arabic/English names and both themes. The desktop minimum width is 960; this is not a mobile application. No Safari, mobile, independent user-study or universal decoder claim is made.
+
+The approved brand/font/icon assets remain. The work area and queue are opaque. Imported decorative hover shine and topbar blur are disabled in the shipped workspace; native slider styling and reduced-effects behavior remain. Accessibility checks cover names, progress semantics, keyboard focus and list selection. This is not a full WCAG certification or UAE-government identity-conformance claim.
+
+Builds and self-tests run on Windows 11 x64 / Python 3.14 / pinned PySide6 6.12. The source test suite and eight launcher tests must pass before publication; the frozen executable and fresh offline launcher preparation are checked separately. Exact run counts and artifact hashes are recorded with the release QA report.
+
+## Previous 2.1 verification record (historical)
+
+The following describes the earlier release. Its fixed-30fps/strict-cap and layout descriptions are superseded by the current 2.2 changes above.
+
 # MediaPress 2.1 · approved desktop design verification
 
 ## Delivered scope

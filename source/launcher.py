@@ -14,8 +14,10 @@ def launch():
             from diagnostics import run_smoke_test
             from desktop_smoke import run_desktop_smoke
             app=desktop_window.QApplication([]);app.setStyle('Fusion')
-            window=desktop_window.DesktopWindow()
             folder=Path(sys.argv[2]).resolve()
+            folder.mkdir(parents=True,exist_ok=True)
+            from PySide6.QtCore import QSettings
+            window=desktop_window.DesktopWindow(preferences=QSettings(str(folder/'self-test.ini'),QSettings.Format.IniFormat))
             status=run_smoke_test(folder)
             if status==0:run_desktop_smoke(window,app,folder)
             window.force_close=True;window.close();app.processEvents()
